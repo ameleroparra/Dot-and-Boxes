@@ -1,6 +1,6 @@
 # Dots and Boxes Game
 
-A Dots and Boxes game that uses Qwen3 to implement a finetuned VLM that knows how to play the game (in theory).
+A Dots and Boxes game that uses Qwen3 to implement a finetuned VLM that knows how to play the game.
 
 ## Create and run your environment
 
