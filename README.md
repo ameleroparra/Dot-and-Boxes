@@ -73,10 +73,6 @@ dots-and-boxes/
 ## Game Features
 
 - **1 vs 1 mode**: Two human players
-- **1 vs AI mode**: Coming soon
+- **1 vs AI mode**: Against the AI
 - **Automatic screenshot capture**: Every move is saved with chronological numbering
 - **Auto-incrementing game folders**: Each new game gets its own folder
-
-## Known bugs
-
-Player can place 2 turns in a row if fast enough.
