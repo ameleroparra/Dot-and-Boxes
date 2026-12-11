@@ -445,153 +445,158 @@ def is_valid_move(move):
 
 
 # Show start menu at start
-mode = run_menu()
-if not mode:
+def main():
+    global current_player, last_screenshot, running
+    mode = run_menu()
+    if not mode:
+        pygame.quit()
+        sys.exit()
+
+    # Load VLM if playing Bot vs VLM
+    if mode == 'BotvVLM':
+        from vlm import VLM
+        vlm = VLM()
+
+    # Main game loop
+    running = True
+    clock = pygame.time.Clock()
+
+    # Draw initial board and save screenshot + JSON
+    draw_board()
+    last_screenshot = save_turn_screenshot()
+    save_game_state_json(last_move=None)
+
+    while running:
+        draw_board()
+
+        # Bot turn (Red player in Bot vs VLM mode)
+        if mode == 'BotvVLM' and current_player == 0 and lines_drawn < total_lines:
+            pygame.time.wait(300)
+            bot_move_result = bot_move()
+            if bot_move_result:
+                line_type, i, j = bot_move_result
+                apply_move(line_type, i, j, current_player)
+                completed = check_completed_boxes()
+                draw_board()
+                last_screenshot = save_turn_screenshot()
+                save_game_state_json(last_move=(line_type, i, j))
+                if not completed:
+                    current_player = 1 - current_player
+
+        # VLM turn (Blue player)
+        elif mode == 'BotvVLM' and current_player == 1 and lines_drawn < total_lines:
+            pygame.time.wait(500)
+        
+            # Get current turn JSON path
+            json_path = os.path.join(DATA_DIR, f"game_{game_id}", f"turn_{turn:03}.json")
+        
+            # Ask VLM for move
+            vlm_result = vlm.get_move(last_screenshot, json_path)
+        
+            valid = False
+            if vlm_result:
+                line_type, i, j = vlm_result
+                print(f"DEBUG: VLM returned: {line_type} {i} {j}")
+            
+                # Validate and apply move
+                if line_type == 'h' and 0 <= i <= GRID_SIZE and 0 <= j < GRID_SIZE:
+                    if horizontal_lines[i][j] is None:
+                        valid = True
+                elif line_type == 'v' and 0 <= i < GRID_SIZE and 0 <= j <= GRID_SIZE:
+                    if vertical_lines[i][j] is None:
+                        valid = True
+            
+                if valid:
+                    print(f"DEBUG: Applying move: {line_type} {i} {j}")
+                    apply_move(line_type, i, j, current_player)
+                    completed = check_completed_boxes()
+                    draw_board()
+                    last_screenshot = save_turn_screenshot()
+                    save_game_state_json(last_move=(line_type, i, j))
+                    if not completed:
+                        current_player = 1 - current_player
+                else:
+                    print(f"Invalid VLM move: {line_type} {i} {j}")
+        
+            # Fallback to random if VLM fails or gave invalid move
+            if not valid:
+                available = get_available_moves()
+                if available:
+                    line_type, i, j = random.choice(available)
+                    apply_move(line_type, i, j, current_player)
+                    completed = check_completed_boxes()
+                    draw_board()
+                    last_screenshot = save_turn_screenshot()
+                    save_game_state_json(last_move=(line_type, i, j))
+                    if not completed:
+                        current_player = 1 - current_player
+
+        # Bot turn
+        elif (mode == '1vBot' and current_player == 1) and lines_drawn < total_lines:
+            pygame.time.wait(300)  # delay for better experience
+            bot_move_result = bot_move()
+            if bot_move_result:
+                line_type, i, j = bot_move_result
+                apply_move(line_type, i, j, current_player)
+
+                # Check for completed boxes
+                completed = check_completed_boxes()
+                draw_board()
+                last_screenshot = save_turn_screenshot()
+                save_game_state_json(last_move=(line_type, i, j))
+
+                # Switch player only if no box was completed
+                if not completed:
+                    current_player = 1 - current_player
+
+        # PLayer turn
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                running = False
+            elif event.type == pygame.MOUSEBUTTONDOWN:
+                if mode == '1v1':
+                    line = get_line_clicked(event.pos)
+                    if line:
+                        line_type, i, j = line
+                        apply_move(line_type, i, j, current_player)
+
+                        # Check for completed boxes FIRST (this fills the boxes)
+                        completed = check_completed_boxes()
+
+                        # THEN draw the board with colored boxes and save screenshot
+                        draw_board()
+                        last_screenshot = save_turn_screenshot()
+                        save_game_state_json(last_move=(line_type, i, j))
+                        if not completed:
+                            current_player = 1 - current_player
+
+                elif mode == '1vBot' and current_player == 0:
+                    # human is Red (player 0)
+                    line = get_line_clicked(event.pos)
+                    if line:
+                        line_type, i, j = line
+                        apply_move(line_type, i, j, current_player)
+                        completed = check_completed_boxes()
+                        draw_board()
+                        last_screenshot = save_turn_screenshot()
+                        save_game_state_json(last_move=(line_type, i, j))
+                        if not completed:
+                            current_player = 1 - current_player
+
+        # Check for game over
+        if lines_drawn == total_lines:
+            draw_board()
+            pygame.time.wait(1000)
+            print("Game Over!")
+            print(f"Final Scores → Red: {scores[0]}, Blue: {scores[1]}")
+            last_screenshot = save_turn_screenshot()
+            save_game_state_json(last_move=None)
+            running = False
+
+        clock.tick(30)  # Limit to 30 FPS so its run better
+
     pygame.quit()
     sys.exit()
 
-# Load VLM if playing Bot vs VLM
-if mode == 'BotvVLM':
-    from vlm import VLM
-    vlm = VLM()
-
-# Main game loop
-running = True
-clock = pygame.time.Clock()
-
-# Draw initial board and save screenshot + JSON
-draw_board()
-last_screenshot = save_turn_screenshot()
-save_game_state_json(last_move=None)
-
-while running:
-    draw_board()
-
-    # Bot turn (Red player in Bot vs VLM mode)
-    if mode == 'BotvVLM' and current_player == 0 and lines_drawn < total_lines:
-        pygame.time.wait(300)
-        bot_move_result = bot_move()
-        if bot_move_result:
-            line_type, i, j = bot_move_result
-            apply_move(line_type, i, j, current_player)
-            completed = check_completed_boxes()
-            draw_board()
-            last_screenshot = save_turn_screenshot()
-            save_game_state_json(last_move=(line_type, i, j))
-            if not completed:
-                current_player = 1 - current_player
-
-    # VLM turn (Blue player)
-    elif mode == 'BotvVLM' and current_player == 1 and lines_drawn < total_lines:
-        pygame.time.wait(500)
-        
-        # Get current turn JSON path
-        json_path = os.path.join(DATA_DIR, f"game_{game_id}", f"turn_{turn:03}.json")
-        
-        # Ask VLM for move
-        vlm_result = vlm.get_move(last_screenshot, json_path)
-        
-        valid = False
-        if vlm_result:
-            line_type, i, j = vlm_result
-            print(f"DEBUG: VLM returned: {line_type} {i} {j}")
-            
-            # Validate and apply move
-            if line_type == 'h' and 0 <= i <= GRID_SIZE and 0 <= j < GRID_SIZE:
-                if horizontal_lines[i][j] is None:
-                    valid = True
-            elif line_type == 'v' and 0 <= i < GRID_SIZE and 0 <= j <= GRID_SIZE:
-                if vertical_lines[i][j] is None:
-                    valid = True
-            
-            if valid:
-                print(f"DEBUG: Applying move: {line_type} {i} {j}")
-                apply_move(line_type, i, j, current_player)
-                completed = check_completed_boxes()
-                draw_board()
-                last_screenshot = save_turn_screenshot()
-                save_game_state_json(last_move=(line_type, i, j))
-                if not completed:
-                    current_player = 1 - current_player
-            else:
-                print(f"Invalid VLM move: {line_type} {i} {j}")
-        
-        # Fallback to random if VLM fails or gave invalid move
-        if not valid:
-            available = get_available_moves()
-            if available:
-                line_type, i, j = random.choice(available)
-                apply_move(line_type, i, j, current_player)
-                completed = check_completed_boxes()
-                draw_board()
-                last_screenshot = save_turn_screenshot()
-                save_game_state_json(last_move=(line_type, i, j))
-                if not completed:
-                    current_player = 1 - current_player
-
-    # Bot turn
-    elif (mode == '1vBot' and current_player == 1) and lines_drawn < total_lines:
-        pygame.time.wait(300)  # delay for better experience
-        bot_move_result = bot_move()
-        if bot_move_result:
-            line_type, i, j = bot_move_result
-            apply_move(line_type, i, j, current_player)
-
-            # Check for completed boxes
-            completed = check_completed_boxes()
-            draw_board()
-            last_screenshot = save_turn_screenshot()
-            save_game_state_json(last_move=(line_type, i, j))
-
-            # Switch player only if no box was completed
-            if not completed:
-                current_player = 1 - current_player
-
-    # PLayer turn
-    for event in pygame.event.get():
-        if event.type == pygame.QUIT:
-            running = False
-        elif event.type == pygame.MOUSEBUTTONDOWN:
-            if mode == '1v1':
-                line = get_line_clicked(event.pos)
-                if line:
-                    line_type, i, j = line
-                    apply_move(line_type, i, j, current_player)
-
-                    # Check for completed boxes FIRST (this fills the boxes)
-                    completed = check_completed_boxes()
-
-                    # THEN draw the board with colored boxes and save screenshot
-                    draw_board()
-                    last_screenshot = save_turn_screenshot()
-                    save_game_state_json(last_move=(line_type, i, j))
-                    if not completed:
-                        current_player = 1 - current_player
-
-            elif mode == '1vBot' and current_player == 0:
-                # human is Red (player 0)
-                line = get_line_clicked(event.pos)
-                if line:
-                    line_type, i, j = line
-                    apply_move(line_type, i, j, current_player)
-                    completed = check_completed_boxes()
-                    draw_board()
-                    last_screenshot = save_turn_screenshot()
-                    save_game_state_json(last_move=(line_type, i, j))
-                    if not completed:
-                        current_player = 1 - current_player
-
-    # Check for game over
-    if lines_drawn == total_lines:
-        draw_board()
-        pygame.time.wait(1000)
-        print("Game Over!")
-        print(f"Final Scores → Red: {scores[0]}, Blue: {scores[1]}")
-        last_screenshot = save_turn_screenshot()
-        save_game_state_json(last_move=None)
-        running = False
-
-    clock.tick(30)  # Limit to 30 FPS so its run better
-
-pygame.quit()
-sys.exit()
+if __name__ == '__main__':
+    main()
