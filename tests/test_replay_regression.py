@@ -3,28 +3,13 @@ from pathlib import Path
 
 import pytest
 
-
-def apply(game, move):
-    game.apply_move(move[0], move[1], move[2], game.current_player)
+from dotsandboxes.game import Game
 
 DATA_DIR = Path(__file__).parent.parent / "data" / "raw"
 
 
 def load_turns(game_dir):
     return [json.load(open(f, encoding="utf-8")) for f in sorted(game_dir.glob("turn_*.json"))]
-
-
-def reset_board(game):
-    game.horizontal_lines = [
-        [None] * game.GRID_SIZE for _ in range(game.GRID_SIZE + 1)
-    ]
-    game.vertical_lines = [
-        [None] * (game.GRID_SIZE + 1) for _ in range(game.GRID_SIZE)
-    ]
-    game.boxes = [[None] * game.GRID_SIZE for _ in range(game.GRID_SIZE)]
-    game.scores = [0, 0]
-    game.current_player = 0
-    game.lines_drawn = 0
 
 
 def compare_state(game, recorded, check_player=True):
@@ -46,11 +31,11 @@ def list_game_dirs():
 
 
 @pytest.mark.parametrize("game_dir", list_game_dirs(), ids=lambda p: p.name)
-def test_replay_recorded_game_matches_recorded_state(game, game_dir):
+def test_replay_recorded_game_matches_recorded_state(game_dir):
     turns = load_turns(game_dir)
     assert turns, f"no turns recorded in {game_dir}"
 
-    reset_board(game)
+    game = Game()
     compare_state(game, turns[0])
     prev_scores = [turns[0]["scores"]["red"], turns[0]["scores"]["blue"]]
 
@@ -61,7 +46,7 @@ def test_replay_recorded_game_matches_recorded_state(game, game_dir):
             assert game.is_valid_move(move), (
                 f"{game_dir.name}: recorded move {move} at turn {recorded['turn']} is not valid"
             )
-            apply(game, move)
+            game.apply_move(move)
             completed = game.check_completed_boxes()
             scores_changed = [recorded["scores"]["red"], recorded["scores"]["blue"]] != prev_scores
             assert completed == scores_changed
@@ -78,7 +63,7 @@ def test_replay_recorded_game_matches_recorded_state(game, game_dir):
         prev_scores = [recorded["scores"]["red"], recorded["scores"]["blue"]]
 
 
-def test_old_recording_bug_completion_flag_not_set(game):
+def test_old_recording_bug_completion_flag_not_set():
     """
     Characterizes a bug in the pre-refactor recorder: from game_31 onwards,
     save_game_state_json was called without completed_this_turn, so the flag
