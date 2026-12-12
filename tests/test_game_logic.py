@@ -1,5 +1,7 @@
 import random
 
+from dotsandboxes.game import Game
+
 
 def test_available_moves_initial_count(game):
     assert len(game.available_moves()) == 40
@@ -120,8 +122,8 @@ def test_bot_completes_box_when_possible(game):
     assert game.bot_move() == ("v", 0, 1)
 
 
-def test_bot_avoids_creating_third_edge(game):
-    random.seed(0)
+def test_bot_avoids_creating_third_edge():
+    game = Game(rng=random.Random(0))
     for move in [("h", 0, 0), ("h", 1, 0)]:
         game.apply_move(move)
     for _ in range(20):
@@ -169,8 +171,8 @@ def test_get_line_clicked_returns_none_outside_board(game, renderer):
     assert renderer.get_line_clicked(game, (590, 590)) is None
 
 
-def test_full_game_invariants(game):
-    random.seed(42)
+def test_full_game_invariants():
+    game = Game(rng=random.Random(42))
     while not game.is_finished:
         move = game.bot_move()
         game.apply_move(move)

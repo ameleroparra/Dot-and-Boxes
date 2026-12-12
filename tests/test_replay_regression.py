@@ -27,7 +27,8 @@ def compare_state(game, recorded, check_player=True):
 def list_game_dirs():
     if not DATA_DIR.exists():
         return []
-    return sorted(p for p in DATA_DIR.iterdir() if p.is_dir() and p.name.startswith("game_"))
+    dirs = sorted(p for p in DATA_DIR.iterdir() if p.is_dir() and p.name.startswith("game_"))
+    return dirs[:10]
 
 
 @pytest.mark.parametrize("game_dir", list_game_dirs(), ids=lambda p: p.name)

@@ -5,7 +5,8 @@ TOTAL_LINES = (GRID_SIZE + 1) * GRID_SIZE + GRID_SIZE * (GRID_SIZE + 1)
 
 
 class Game:
-    def __init__(self, grid_size=GRID_SIZE):
+    def __init__(self, grid_size=GRID_SIZE, rng=None):
+        self.rng = rng or random.Random()
         self.grid_size = grid_size
         self.horizontal_lines = [[None] * grid_size for _ in range(grid_size + 1)]
         self.vertical_lines = [[None] * (grid_size + 1) for _ in range(grid_size)]
@@ -124,9 +125,9 @@ class Game:
 
         safe_moves = [move for move in available if not self.will_create_third_edge(move)]
         if safe_moves:
-            return random.choice(safe_moves)
+            return self.rng.choice(safe_moves)
 
-        return random.choice(available)
+        return self.rng.choice(available)
 
     def count_potential_boxes(self):
         two_edges = 0
