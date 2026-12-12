@@ -14,3 +14,11 @@ __pycache__/
 # OS files
 .DS_Store
 Thumbs.db
+
+# Virtual Environments
+.venv/
+
+# DVC Migration
+data/raw/
+data/prepared/
+checkpoints/
