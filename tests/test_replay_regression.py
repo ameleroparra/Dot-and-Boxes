@@ -51,40 +51,12 @@ def test_replay_recorded_game_matches_recorded_state(game_dir):
             completed = game.check_completed_boxes()
             scores_changed = [recorded["scores"]["red"], recorded["scores"]["blue"]] != prev_scores
             assert completed == scores_changed
-            if recorded["strategy_info"]["completed_boxes_this_turn"]:
-                assert completed, (
-                    f"{game_dir.name}: recorded completion flag is True at turn {recorded['turn']} "
-                    "but no box was completed"
-                )
+            assert completed == recorded["strategy_info"]["completed_boxes_this_turn"], (
+                f"{game_dir.name}: completion mismatch at turn {recorded['turn']}"
+            )
             compare_state(game, recorded)
             if not completed:
                 game.current_player = 1 - game.current_player
         else:
             compare_state(game, recorded, check_player=False)
         prev_scores = [recorded["scores"]["red"], recorded["scores"]["blue"]]
-
-
-def test_old_recording_bug_completion_flag_not_set():
-    """
-    Characterizes a bug in the pre-refactor recorder: from game_31 onwards,
-    save_game_state_json was called without completed_this_turn, so the flag
-    stays False even when a box was completed (visible in the score delta).
-    """
-    game_dir = DATA_DIR / "game_31"
-    if not game_dir.exists():
-        pytest.skip("game_31 not present in data/raw")
-
-    turns = load_turns(game_dir)
-    flagged = sum(
-        1 for t in turns if t["strategy_info"]["completed_boxes_this_turn"]
-    )
-    scored = 0
-    prev = [turns[0]["scores"]["red"], turns[0]["scores"]["blue"]]
-    for t in turns[1:]:
-        cur = [t["scores"]["red"], t["scores"]["blue"]]
-        if cur != prev:
-            scored += 1
-        prev = cur
-
-    assert flagged == 0
-    assert scored > 0
