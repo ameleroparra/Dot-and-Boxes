@@ -1,85 +1,147 @@
+import argparse
 import json
 import random
 from pathlib import Path
 
-base_path = Path("data/raw")
-prepared_path = base_path.parent / "prepared"
-prepared_path.mkdir(parents=True, exist_ok=True)
+from dotsandboxes.game import Game
+from prompts import build_prompt
 
-dataset = []
-
-# All the logic where we select only moves when a box was created
-for game_dir in sorted(base_path.glob("game_*")):
-    
-    turn_files = sorted(list(game_dir.glob("turn_*.json")))
-
-    for i in range(1, len(turn_files)):
-        current_file = turn_files[i]
-        previous_file = turn_files[i-1]
-
-        with open(current_file, 'r') as f_curr:
-
-            current_data = json.load(f_curr)
-
-            if current_data.get("strategy_info", {}).get("completed_boxes_this_turn") is True:
-                
-                with open(previous_file, 'r') as f_prev:
-                    previous_data = json.load(f_prev)
-                
-                img_path = previous_data.get("screenshot")
-                moves = previous_data.get("move_info", {}).get("available_moves")
-                answer = current_data.get("move_taken")
-                player = current_data.get("current_player")
-
-                player = "Red" if player == 0 else "Blue"
-
-                conversation_entry = {
-                    "messages": [
-                        {
-                            "role": "user",
-                            "content": [
-                                {"type": "image", "image": img_path},
-                                {"type": "text", "text": f"You are playing Dots and Boxes, you are player {player}. The image you are seing is what the previous player did. The other player placed a third edge and now there is an option for you to complete a box and win a point. To select a move you will have first to decide if you want to place an horizontal (h) or a vertical (v) line between the grey points. Then you will have to specify in which position you want to place that line with the next format: ['h', x, y] or ['v', x, y] where x is the row and y is the column. For horizontal lines, rows go from top(0) to bottom(4) and columns from left(0) to right(3). For vertical lines, rows go from top(0) to bottom(3) and columns from left(0) to right(4). Your available moves are: {moves}. choose the move that will complete the box."}
-                            ]
-                    
-                        },
-                        {
-                            "role": "assistant",
-                            "content":[
-                                {"type": "text", "text": f"{answer}"}
-                            ]
-                        }
-                    ]
-                }
-                dataset.append(conversation_entry)
-
-# We shuffle with a defined seed
-random.seed(42)
-random.shuffle(dataset)
-
-# We split into train (80%), eval (10%), test (10%)
-total_len = len(dataset)
-train_end = int(total_len * 0.8)
-eval_end = int(total_len * 0.9)
-
-train_data = dataset[:train_end]
-eval_data = dataset[train_end:eval_end]
-test_data = dataset[eval_end:]
-
-splits = {
-    "dataset_train.json": train_data,
-    "dataset_eval.json": eval_data,
-    "dataset_test.json": test_data
-}
-
-# Here we save the splits
-for filename, data_split in splits.items():
-    save_path = prepared_path / filename
-    with open(save_path, "w", encoding="utf-8") as f:
-        json.dump(data_split, f, indent=4)
+PLAYER_NAMES = {0: "Red", 1: "Blue"}
 
 
-# some info
-print(f"Dataset processing complete!")
-print(f"Total instances: {total_len}")
-print(f"Saved: {len(train_data)} to train, {len(eval_data)} to eval, {len(test_data)} to test.")
+def load_turns(game_dir):
+    turns = []
+    for path in sorted(game_dir.glob("turn_*.json")):
+        with open(path, encoding="utf-8") as f:
+            turns.append(json.load(f))
+    return turns
+
+
+def game_from_record(record):
+    board = record["board_state"]
+    grid = board["grid_size"]
+    game = Game(grid_size=grid)
+    for i in range(grid + 1):
+        for j in range(grid):
+            if board["horizontal_lines"][i][j] == 1:
+                game.horizontal_lines[i][j] = 0
+    for i in range(grid):
+        for j in range(grid + 1):
+            if board["vertical_lines"][i][j] == 1:
+                game.vertical_lines[i][j] = 0
+    game.boxes = [row[:] for row in board["box_owners"]]
+    game.lines_drawn = sum(
+        cell == 1 for row in board["horizontal_lines"] for cell in row
+    ) + sum(cell == 1 for row in board["vertical_lines"] for cell in row)
+    return game
+
+
+def player_to_move(record):
+    mover = record["current_player"]
+    if record["strategy_info"]["completed_boxes_this_turn"]:
+        return mover
+    return 1 - mover
+
+
+def build_examples(game_dir, rng):
+    examples = []
+    turns = load_turns(game_dir)
+    for record in turns:
+        if record["result"]["game_completed"]:
+            continue
+        game = game_from_record(record)
+        good = game.good_moves()
+        if not good:
+            continue
+        move = list(rng.choice(good))
+        player = PLAYER_NAMES[player_to_move(record)]
+        prompt = build_prompt(player, record["move_info"]["available_moves"])
+        completing = {tuple(m) for m in game.completing_moves()}
+        category = "completion" if tuple(move) in completing else "safe"
+        examples.append({
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "image", "image": record["screenshot"]},
+                        {"type": "text", "text": prompt},
+                    ],
+                },
+                {
+                    "role": "assistant",
+                    "content": [
+                        {"type": "text", "text": f"{move[0]} {move[1]} {move[2]}"},
+                    ],
+                },
+            ],
+            "meta": {
+                "game_id": record["game_id"],
+                "turn": record["turn"],
+                "player": player,
+                "category": category,
+                "target": move,
+                "good_moves": [list(m) for m in good],
+                "third_edge_moves": [list(m) for m in game.third_edge_moves()],
+                "available_moves": [list(m) for m in record["move_info"]["available_moves"]],
+            },
+        })
+    return examples
+
+
+def split_games(game_dirs, rng, train_ratio=0.8, eval_ratio=0.1):
+    dirs = list(game_dirs)
+    rng.shuffle(dirs)
+    n = len(dirs)
+    train_end = int(n * train_ratio)
+    eval_end = train_end + int(n * eval_ratio)
+    return dirs[:train_end], dirs[train_end:eval_end], dirs[eval_end:]
+
+
+def build_dataset(raw_dir, seed=42, train_ratio=0.8, eval_ratio=0.1):
+    raw_dir = Path(raw_dir)
+    rng = random.Random(seed)
+    game_dirs = sorted(p for p in raw_dir.iterdir() if p.is_dir() and p.name.startswith("game_"))
+    train_dirs, eval_dirs, test_dirs = split_games(game_dirs, rng, train_ratio, eval_ratio)
+
+    splits = {}
+    stats = {}
+    for name, dirs in (("dataset_train.json", train_dirs),
+                       ("dataset_eval.json", eval_dirs),
+                       ("dataset_test.json", test_dirs)):
+        examples = []
+        for game_dir in dirs:
+            examples.extend(build_examples(game_dir, rng))
+        splits[name] = examples
+        stats[name] = {
+            "games": len(dirs),
+            "examples": len(examples),
+            "completions": sum(1 for e in examples if e["meta"]["category"] == "completion"),
+            "safe": sum(1 for e in examples if e["meta"]["category"] == "safe"),
+        }
+    return splits, stats
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Build the training dataset from recorded games")
+    parser.add_argument("--raw", default="data/raw", help="directory with recorded games")
+    parser.add_argument("--out", default="data/prepared", help="output directory")
+    parser.add_argument("--seed", type=int, default=42, help="seed for split and target sampling")
+    args = parser.parse_args()
+
+    splits, stats = build_dataset(args.raw, seed=args.seed)
+
+    out_dir = Path(args.out)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for name, examples in splits.items():
+        with open(out_dir / name, "w", encoding="utf-8") as f:
+            json.dump(examples, f, indent=2)
+
+    total = sum(s["examples"] for s in stats.values())
+    print(f"Dataset built from {sum(s['games'] for s in stats.values())} games, {total} examples")
+    for name, s in stats.items():
+        print(f"  {name}: {s['examples']} examples from {s['games']} games "
+              f"({s['completions']} completions, {s['safe']} safe)")
+
+
+if __name__ == "__main__":
+    main()

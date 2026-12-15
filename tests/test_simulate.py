@@ -22,7 +22,8 @@ def test_simulate_creates_valid_games(tmp_path):
             state = json.load(f)
         assert state["board_state"]["grid_size"] == 4
         assert state["move_info"]["total_possible_moves"] == 40
-        last = json.load(open(jsons[-1], encoding="utf-8"))
+        with open(jsons[-1], encoding="utf-8") as f:
+            last = json.load(f)
         assert last["result"]["game_completed"] is True
 
 
@@ -30,8 +31,10 @@ def test_simulate_replays_correctly(tmp_path):
     simulate_games(num_games=2, out_dir=str(tmp_path), seed=2)
 
     for game_dir in sorted(glob.glob(os.path.join(str(tmp_path), "game_*"))):
-        turns = [json.load(open(f, encoding="utf-8"))
-                 for f in sorted(glob.glob(os.path.join(game_dir, "turn_*.json")))]
+        turns = []
+        for f in sorted(glob.glob(os.path.join(game_dir, "turn_*.json"))):
+            with open(f, encoding="utf-8") as fh:
+                turns.append(json.load(fh))
         game = Game()
         prev_scores = [turns[0]["scores"]["red"], turns[0]["scores"]["blue"]]
 
@@ -54,7 +57,8 @@ def test_same_seed_produces_same_moves(tmp_path):
         simulate_games(num_games=2, out_dir=str(out_dir), seed=42)
         moves = []
         for f in sorted(glob.glob(os.path.join(str(out_dir), "game_*", "turn_*.json"))):
-            move = json.load(open(f, encoding="utf-8"))["move_taken"]
+            with open(f, encoding="utf-8") as fh:
+                move = json.load(fh)["move_taken"]
             if move is not None:
                 moves.append(tuple(move))
         return moves
@@ -67,7 +71,8 @@ def test_different_seed_produces_different_moves(tmp_path):
         simulate_games(num_games=2, out_dir=str(out_dir), seed=seed)
         moves = []
         for f in sorted(glob.glob(os.path.join(str(out_dir), "game_*", "turn_*.json"))):
-            move = json.load(open(f, encoding="utf-8"))["move_taken"]
+            with open(f, encoding="utf-8") as fh:
+                move = json.load(fh)["move_taken"]
             if move is not None:
                 moves.append(tuple(move))
         return moves

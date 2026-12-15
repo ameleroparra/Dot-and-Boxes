@@ -70,11 +70,13 @@ def run_game(renderer, mode):
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 return
-            elif event.type == pygame.MOUSEBUTTONDOWN:
-                if mode == "1v1" or (mode == "1vBot" and game.current_player == 0):
-                    move = renderer.get_line_clicked(game, event.pos)
-                    if move:
-                        play_move(game, move, renderer, recorder)
+            elif (
+                event.type == pygame.MOUSEBUTTONDOWN
+                and (mode == "1v1" or (mode == "1vBot" and game.current_player == 0))
+            ):
+                move = renderer.get_line_clicked(game, event.pos)
+                if move:
+                    play_move(game, move, renderer, recorder)
 
         clock.tick(30)
 

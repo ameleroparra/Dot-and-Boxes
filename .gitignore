@@ -22,3 +22,8 @@ Thumbs.db
 data/raw/
 data/prepared/
 checkpoints/
+
+# Experiment Tracking
+mlruns/
+mlartifacts/
+evaluation_results.json

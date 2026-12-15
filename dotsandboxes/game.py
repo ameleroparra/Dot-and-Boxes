@@ -102,17 +102,25 @@ class Game:
         else:
             affected_boxes = [(i, j - 1), (i, j)]
         for bi, bj in affected_boxes:
-            if 0 <= bi < self.grid_size and 0 <= bj < self.grid_size:
-                if self.boxes[bi][bj] is None and self.count_box_edges(bi, bj) + 1 == 3:
-                    return True
+            if (
+                0 <= bi < self.grid_size
+                and 0 <= bj < self.grid_size
+                and self.boxes[bi][bj] is None
+                and self.count_box_edges(bi, bj) + 1 == 3
+            ):
+                return True
         return False
 
     def bot_move(self):
-        available = self.available_moves()
-        if not available:
-            return None
+        good = self.good_moves()
+        if not good:
+            available = self.available_moves()
+            return self.rng.choice(available) if available else None
+        return self.rng.choice(good)
 
-        for move in available:
+    def completing_moves(self):
+        moves = []
+        for move in self.available_moves():
             self.apply_move(move)
             completes = any(
                 self.boxes[bi][bj] is None and self._box_complete(bi, bj)
@@ -121,13 +129,18 @@ class Game:
             )
             self.undo_move(move)
             if completes:
-                return move
+                moves.append(move)
+        return moves
 
-        safe_moves = [move for move in available if not self.will_create_third_edge(move)]
-        if safe_moves:
-            return self.rng.choice(safe_moves)
+    def third_edge_moves(self):
+        return [move for move in self.available_moves() if self.will_create_third_edge(move)]
 
-        return self.rng.choice(available)
+    def safe_moves(self):
+        return [move for move in self.available_moves() if not self.will_create_third_edge(move)]
+
+    def good_moves(self):
+        completing = self.completing_moves()
+        return completing if completing else self.safe_moves()
 
     def count_potential_boxes(self):
         two_edges = 0
