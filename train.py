@@ -83,24 +83,26 @@ def multimodal_collator_factory(processor, base_dir=BASE_DIR):
     return collate
 
 
-class MlflowLoggingCallback:
-    """Logs every training/eval metric the Trainer reports to the active MLflow run."""
+def mlflow_logging_callback():
+    import mlflow
+    from transformers import TrainerCallback
 
-    def on_log(self, args, state, control, logs=None, **kwargs):
-        import mlflow
+    class _Callback(TrainerCallback):
+        def on_log(self, args, state, control, logs=None, **kwargs):
+            if logs:
+                mlflow.log_metrics(
+                    {k: v for k, v in logs.items() if isinstance(v, (int, float))},
+                    step=state.global_step,
+                )
 
-        if logs:
-            mlflow.log_metrics({k: v for k, v in logs.items() if isinstance(v, (int, float))}, step=state.global_step)
+        def on_evaluate(self, args, state, control, metrics=None, **kwargs):
+            if metrics:
+                mlflow.log_metrics(
+                    {f"eval_{k}": v for k, v in metrics.items() if isinstance(v, (int, float))},
+                    step=state.global_step,
+                )
 
-    def on_evaluate(self, args, state, control, metrics=None, **kwargs):
-        import mlflow
-
-        if metrics:
-            mlflow.log_metrics(
-                {f"eval_{k}": v for k, v in metrics.items() if isinstance(v, (int, float))},
-                step=state.global_step,
-            )
-
+    return _Callback()
 
 def next_checkpoint_dir(checkpoints_dir):
     seq = 0
@@ -196,7 +198,7 @@ def train(args):
             dataloader_num_workers=2,
             report_to=[],
             seed=args.seed,
-            gradient_checkpointing=False,
+            activation_checkpointing=False,
         )
 
         trainer = Trainer(
@@ -205,7 +207,7 @@ def train(args):
             train_dataset=train_dataset,
             eval_dataset=eval_dataset,
             data_collator=multimodal_collator_factory(processor),
-            callbacks=[MlflowLoggingCallback()],
+            callbacks=[mlflow_logging_callback()],
         )
 
         train_result = trainer.train()
