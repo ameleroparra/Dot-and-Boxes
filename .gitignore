@@ -26,4 +26,5 @@ checkpoints/
 # Experiment Tracking
 mlruns/
 mlartifacts/
+mlflow.db
 evaluation_results.json

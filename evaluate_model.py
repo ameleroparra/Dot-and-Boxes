@@ -16,6 +16,7 @@ from collections import Counter
 from pathlib import Path
 
 from prompts import parse_move
+from train import DEFAULT_MLFLOW_URI
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -158,7 +159,7 @@ def main():
     parser.add_argument("--max-new-tokens", type=int, default=20)
     parser.add_argument("--output", default=str(BASE_DIR / "evaluation_results.json"))
     parser.add_argument("--mlflow-run-id", default=None, help="log metrics into this existing MLflow run")
-    parser.add_argument("--mlflow-uri", default=os.environ.get("MLFLOW_TRACKING_URI", "file:./mlruns"))
+    parser.add_argument("--mlflow-uri", default=os.environ.get("MLFLOW_TRACKING_URI", DEFAULT_MLFLOW_URI))
     args = parser.parse_args()
 
     with open(args.test_file, encoding="utf-8") as f:

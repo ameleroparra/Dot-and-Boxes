@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 DEFAULT_MODEL_ID = "Qwen/Qwen3-VL-4B-Instruct"
+DEFAULT_MLFLOW_URI = "sqlite:///mlflow.db"
 BASE_DIR = Path(__file__).resolve().parent
 
 
@@ -238,7 +239,7 @@ def parse_args():
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--logging-steps", type=int, default=1)
     parser.add_argument("--eval-steps", type=int, default=50)
-    parser.add_argument("--mlflow-uri", default=os.environ.get("MLFLOW_TRACKING_URI", "file:./mlruns"))
+    parser.add_argument("--mlflow-uri", default=os.environ.get("MLFLOW_TRACKING_URI", DEFAULT_MLFLOW_URI))
     parser.add_argument("--experiment", default="dots-and-boxes")
     return parser.parse_args()
 
