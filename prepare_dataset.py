@@ -1,6 +1,7 @@
 import argparse
 import json
 import random
+from datetime import datetime
 from pathlib import Path
 
 from dotsandboxes.game import Game
@@ -137,10 +138,22 @@ def main():
             json.dump(examples, f, indent=2)
 
     total = sum(s["examples"] for s in stats.values())
-    print(f"Dataset built from {sum(s['games'] for s in stats.values())} games, {total} examples")
+    info = {
+        "dataset_seed": args.seed,
+        "generated_at": datetime.now().isoformat(timespec="seconds"),
+        "total_games": sum(s["games"] for s in stats.values()),
+        "total_examples": total,
+        "splits": stats,
+    }
+    info_path = out_dir / "dataset_info.json"
+    with open(info_path, "w", encoding="utf-8") as f:
+        json.dump(info, f, indent=2)
+
+    print(f"Dataset built from {info['total_games']} games, {total} examples")
     for name, s in stats.items():
         print(f"  {name}: {s['examples']} examples from {s['games']} games "
               f"({s['completions']} completions, {s['safe']} safe)")
+    print(f"Dataset info (seed {args.seed}) saved to {info_path}")
 
 
 if __name__ == "__main__":

@@ -116,3 +116,34 @@ def test_build_dataset_skips_finished_games(raw_dir):
     all_games = {e["meta"]["game_id"]
                  for split in splits.values() for e in split}
     assert 3 not in all_games
+
+
+def test_main_writes_dataset_info(raw_dir, capsys):
+    import json as json_module
+    import sys
+
+    from prepare_dataset import main
+    sys.argv = ["prepare_dataset.py", "--raw", str(raw_dir), "--out", str(raw_dir / "prepared"), "--seed", "5"]
+    main()
+
+    info_path = raw_dir / "prepared" / "dataset_info.json"
+    assert info_path.exists()
+    with open(info_path, encoding="utf-8") as f:
+        info = json_module.load(f)
+    assert info["dataset_seed"] == 5
+    assert info["total_examples"] == 4
+    assert info["total_games"] == 2
+    assert set(info["splits"]) == {"dataset_train.json", "dataset_eval.json", "dataset_test.json"}
+
+
+def test_train_dataset_info_params_reads_info_file(raw_dir):
+    from train import dataset_info_params
+
+    info_dir = raw_dir / "prepared"
+    info_dir.mkdir()
+    with open(info_dir / "dataset_info.json", "w", encoding="utf-8") as f:
+        f.write('{"dataset_seed": 5, "total_games": 2, "total_examples": 4}')
+
+    params = dataset_info_params(info_dir / "dataset_info.json")
+    assert params == {"dataset_seed": 5, "dataset_total_games": 2, "dataset_total_examples": 4}
+    assert dataset_info_params(raw_dir / "does_not_exist.json") == {}

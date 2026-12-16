@@ -27,6 +27,38 @@ def test_simulate_creates_valid_games(tmp_path):
         assert last["result"]["game_completed"] is True
 
 
+def test_simulate_writes_batch_manifest(tmp_path):
+    simulate_games(num_games=2, out_dir=str(tmp_path), seed=7)
+
+    manifest_path = os.path.join(str(tmp_path), "simulations.jsonl")
+    assert os.path.exists(manifest_path)
+    with open(manifest_path, encoding="utf-8") as f:
+        records = [json.loads(line) for line in f if line.strip()]
+
+    assert len(records) == 1
+    record = records[0]
+    assert record["seed"] == 7
+    assert record["num_games"] == 2
+    assert record["first_game_id"] == 1
+    assert record["last_game_id"] == 2
+    assert record["total_turns"] > 0
+    assert "timestamp" in record
+    assert "git_commit" in record
+
+
+def test_simulate_manifest_accumulates_batches(tmp_path):
+    simulate_games(num_games=1, out_dir=str(tmp_path), seed=1)
+    simulate_games(num_games=1, out_dir=str(tmp_path), seed=2)
+
+    with open(os.path.join(str(tmp_path), "simulations.jsonl"), encoding="utf-8") as f:
+        records = [json.loads(line) for line in f if line.strip()]
+
+    assert len(records) == 2
+    assert records[0]["seed"] == 1
+    assert records[1]["seed"] == 2
+    assert records[1]["first_game_id"] == records[0]["last_game_id"] + 1
+
+
 def test_simulate_replays_correctly(tmp_path):
     simulate_games(num_games=2, out_dir=str(tmp_path), seed=2)
 

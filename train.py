@@ -23,6 +23,20 @@ def dvc_data_revision(base_dir=BASE_DIR):
     return revisions
 
 
+def dataset_info_params(info_path=BASE_DIR / "data" / "prepared" / "dataset_info.json"):
+    """Read the dataset build info (seed, sizes) written by prepare_dataset.py."""
+    if not info_path.exists():
+        return {}
+    with open(info_path, encoding="utf-8") as f:
+        info = json.load(f)
+    params = {
+        "dataset_seed": info.get("dataset_seed"),
+        "dataset_total_games": info.get("total_games"),
+        "dataset_total_examples": info.get("total_examples"),
+    }
+    return {k: v for k, v in params.items() if v is not None}
+
+
 def git_commit(repo_dir=BASE_DIR):
     try:
         return subprocess.check_output(
@@ -178,6 +192,7 @@ def train(args):
             "output_dir": str(output_dir),
         }
         params.update(dvc_data_revision())
+        params.update(dataset_info_params())
         mlflow.log_params(params)
 
         training_args = TrainingArguments(
