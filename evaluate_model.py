@@ -85,33 +85,44 @@ def classify(example, prediction):
     move = list(move)
     if move not in meta["available_moves"]:
         return "invalid", move
-    if move in meta["third_edge_moves"]:
-        return "unsafe", move
     if move in meta["good_moves"]:
         return "good", move
+    if move in meta["third_edge_moves"]:
+        return "unsafe", move
     return "other", move
 
 
 def evaluate(examples, predict_fn):
     counts = Counter()
     exact_matches = 0
+    predictions_log = []
     failures = []
 
     for i, example in enumerate(examples):
         prediction = predict_fn(example)
         outcome, move = classify(example, prediction)
         counts[outcome] += 1
-        if move is not None and move == example["meta"]["target"]:
+        meta = example["meta"]
+        predictions_log.append({
+            "game_id": meta["game_id"],
+            "turn": meta["turn"],
+            "category": meta["category"],
+            "target": meta["target"],
+            "parsed_move": move,
+            "outcome": outcome,
+            "raw_prediction": prediction[:120],
+        })
+        if move is not None and move == meta["target"]:
             exact_matches += 1
-        if outcome not in ("good",):
+        if outcome != "good":
             failures.append({
                 "index": i,
-                "game_id": example["meta"]["game_id"],
-                "turn": example["meta"]["turn"],
+                "game_id": meta["game_id"],
+                "turn": meta["turn"],
                 "outcome": outcome,
                 "prediction": prediction[:120],
                 "parsed_move": move,
-                "target": example["meta"]["target"],
+                "target": meta["target"],
             })
         if (i + 1) % 50 == 0:
             print(f"Evaluated {i + 1}/{len(examples)}")
@@ -126,9 +137,35 @@ def evaluate(examples, predict_fn):
         "other_rate": counts["other"] / total if total else 0.0,
         "exact_match_rate": exact_matches / total if total else 0.0,
         "outcome_counts": dict(counts),
+        "by_category": category_rates(predictions_log),
+        "most_predicted_moves": move_frequencies(predictions_log),
         "failures": failures[:25],
+        "predictions": predictions_log,
     }
     return results
+
+
+def category_rates(predictions):
+    rates = {}
+    for category in ("completion", "safe"):
+        rows = [p for p in predictions if p["category"] == category]
+        if rows:
+            good = sum(1 for p in rows if p["outcome"] == "good")
+            rates[category] = {
+                "total": len(rows),
+                "good_move_rate": good / len(rows),
+                "unsafe_move_rate": sum(1 for p in rows if p["outcome"] == "unsafe") / len(rows),
+            }
+    return rates
+
+
+def move_frequencies(predictions, top=10):
+    counter = Counter(
+        f"{p['parsed_move'][0]} {p['parsed_move'][1]} {p['parsed_move'][2]}"
+        if p["parsed_move"] else "(unparsed)"
+        for p in predictions
+    )
+    return [{"move": move, "count": count} for move, count in counter.most_common(top)]
 
 
 def print_results(results):
@@ -142,6 +179,16 @@ def print_results(results):
     print(f"Parse-error rate:  {results['parse_error_rate'] * 100:.2f}%")
     print(f"Exact-match rate:  {results['exact_match_rate'] * 100:.2f}%  (diagnostic)")
     print(f"\nOutcome counts over {total} examples: {results['outcome_counts']}")
+
+    print("\nBy position category:")
+    for category, stats in results["by_category"].items():
+        print(f"  {category}: {stats['good_move_rate'] * 100:.2f}% good "
+              f"({stats['unsafe_move_rate'] * 100:.2f}% unsafe) over {stats['total']} examples")
+
+    print("\nMost predicted moves:")
+    for entry in results["most_predicted_moves"][:5]:
+        print(f"  {entry['move']}: {entry['count']} times")
+
     if results["failures"]:
         print("\nFirst failures (up to 5):")
         for f in results["failures"][:5]:
@@ -176,6 +223,11 @@ def main():
         json.dump(results, f, indent=2)
     print(f"Results saved to {args.output}")
 
+    predictions_path = Path(args.output).with_name("evaluation_predictions.json")
+    with open(predictions_path, "w", encoding="utf-8") as f:
+        json.dump(results["predictions"], f, indent=2)
+    print(f"Full prediction log saved to {predictions_path}")
+
     if args.mlflow_run_id:
         import mlflow
 
@@ -189,6 +241,7 @@ def main():
         }
         mlflow.log_metrics(metrics, run_id=args.mlflow_run_id)
         mlflow.log_artifact(args.output, run_id=args.mlflow_run_id)
+        mlflow.log_artifact(str(predictions_path), run_id=args.mlflow_run_id)
         print(f"Metrics logged to MLflow run {args.mlflow_run_id}")
 
 
